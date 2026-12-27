@@ -54,7 +54,7 @@
       display: none !important;
     }
   </style>
-</head>
+<link href="field.css" rel="stylesheet"><script defer src="guide.js"></script><script defer src="chat.js"></script></head>
 <body class="bg-mist text-pine font-sans antialiased selection:bg-pine selection:text-mist overflow-x-hidden">
   <!-- sRGB SVG Knockout Filter: removes white paper behind Ronin emblem -->
   <svg class="sr-only" width="0" height="0" aria-hidden="true">
@@ -135,7 +135,7 @@
             <a href="#tasks" class="inline-flex items-center justify-center bg-mist px-7 py-3.5 text-[15px] font-semibold text-pine hover:bg-meadow transition-colors">
               Choose a first task ↓
             </a>
-            <span class="font-mono text-[13px] text-[#c6d2ce]">
+            <button type="button" class="rp-ask" data-chat>Discuss a proposal ↗</button><span class="font-mono text-[13px] text-[#c6d2ce]">
               Recruitment goal: 25,000
             </span>
           </div>
