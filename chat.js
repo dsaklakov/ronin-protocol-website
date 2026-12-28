@@ -84,7 +84,7 @@ async function ask(s){
  ctrl=new AbortController();submit.textContent='Stop';bottom()
  try{
  const result=await post({action:'ask',question:(prev?'Earlier: '+prev.slice(0,230)+'\n':'')+s,context:[...new Set(context.filter(Boolean))].map(record).join('\n').slice(0,3100)},ctrl.signal)
- if(serial===epoch)out.textContent=result.answer
+ if(serial===epoch){out.textContent=result.answer;element('div',ru?'Ответ ИИ по материалам проекта':'AI response · project sources','rp-foot',out)}
  }catch{if(serial===epoch){out.textContent=fallback;element('div',ru?'По материалам сайта':'From the project guide','rp-foot',out)}}
  finally{ctrl=null;submit.textContent='Ask ↑';bottom()}
 }
