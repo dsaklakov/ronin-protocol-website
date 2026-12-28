@@ -47,12 +47,12 @@ function rank(s){
   return {doc,score}
  }).sort((a,b)=>b.score-a.score)
 }
-function refs(t,extra){
- const row=element('div','','rp-ref')
+function refs(t,extra,row){
+ row.replaceChildren()
  if(t){link('Protocol '+t.code,'protocols.html#protocol-'+t.code,row);row.append(' · ');link('Participation task','participate.html#task-'+t.code,row)}
  if(extra){if(t)row.append(' · ');link(extra.title,extra.url,row)}
 }
-function record(doc){return [doc.title,doc.text,doc.task,doc.output].filter(Boolean).join('. ')}
+function record(doc){return [doc.code?'Protocol '+doc.code:'',doc.title,doc.text,doc.task,doc.output].filter(Boolean).join('. ')}
 const api=(location.hostname==='dsaklakov.github.io'?'https://ronin-protocol.vercel.app':'')+'/api/ronin'
 async function post(data,signal){
  const r=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal,credentials:'omit'})
@@ -78,15 +78,23 @@ async function ask(s){
  const two=/(two|2|два)\s*(hours?|hrs?|час)/i.test(s)
  const fallback=scientist?(ru?(two?'За два часа в неделю можно начать с проверки ИИ. ':'Можно начать с проверки ИИ. ')+'Смоделируйте 10 апелляций и посчитайте, в скольких случаях агент действовал до проверки человеком. Вам интереснее безопасность ИИ или проверка источников?':(two?'With two hours a week, try a small AI safety audit. ':'One option for a data scientist is an AI safety audit. ')+'Build a notebook with 10 synthetic appeals. Compare action and reviewer timestamps, count premature actions and document one failure if you find one. Would you prefer that or tracing three public claims to their original sources?'):task?task.title+'\n'+task.task+'.\n'+task.output+'.\nWhat evidence could you start with?':extra?extra.text.slice(0,420):ru?'Какую проблему вы хотите решить и сколько времени можете выделить?':'Which topic interests you, and what skills or time could you offer?'
  const out=say(ru?'Ищу в материалах проекта…':'Checking project sources…')
- refs(task,scientist?tasks.find(t=>t.code==='10')&&{title:'Protocol 10',url:'protocols.html#protocol-10'}:extra)
+ const row=element('div','','rp-ref')
+ refs(task,scientist?{title:'Protocol 10',url:'protocols.html#protocol-10'}:extra,row)
  const context=(scientist?[task,tasks.find(t=>t.code==='10')]:[task,extra,...scores.slice(0,2).map(r=>r.doc)])
  const serial=epoch
- ctrl=new AbortController();submit.textContent='Stop';bottom()
+ compose.disabled=true;ctrl=new AbortController();submit.textContent='Stop';bottom()
  try{
  const result=await post({action:'ask',question:(prev?'Earlier: '+prev.slice(0,230)+'\n':'')+s,context:[...new Set(context.filter(Boolean))].map(record).join('\n').slice(0,3100)},ctrl.signal)
- if(serial===epoch){out.textContent=result.answer;element('div',ru?'Ответ ИИ по материалам проекта':'AI response · project sources','rp-foot',out)}
+ if(serial===epoch){
+  const number=result.answer.match(/(?:protocol|протокол)\s*#?0?(1[0-2]|[1-9])\b/i)
+  const candidates=context.filter(t=>t?.code)
+  const chosen=(number&&candidates.find(t=>+t.code===+number[1]))||
+   candidates.find(t=>result.answer.toLowerCase().includes(t.title.toLowerCase()))||
+   (scientist&&/claim.to.source|archived primary|public claims|публичных утверждени/i.test(result.answer)&&candidates.find(t=>t.code==='10'))
+  if(chosen){active=chosen;refs(active,extra,row)}
+  out.textContent=result.answer;element('div',ru?'Ответ ИИ по материалам проекта':'AI response · project sources','rp-foot',out)}
  }catch{if(serial===epoch){out.textContent=fallback;element('div',ru?'По материалам сайта':'From the project guide','rp-foot',out)}}
- finally{ctrl=null;submit.textContent='Ask ↑';bottom()}
+ finally{ctrl=null;compose.disabled=false;submit.textContent='Ask ↑';bottom()}
 }
 $('#rp-close').onclick=()=>d.close()
 d.onclose=()=>{ctrl?.abort();document.body.style.overflow=oldOverflow}
