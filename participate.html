@@ -566,7 +566,7 @@
           </div>
 
           <!-- Right On-Site Contact Form -->
-          <form id="participate-form" class="lg:col-span-7 flex flex-col gap-6 border border-rule bg-mist p-6 sm:p-8" novalidate>
+          <form id="participate-form" class="lg:col-span-7 flex flex-col gap-6 border border-rule bg-mist p-6 sm:p-8" method="post" novalidate>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div class="flex flex-col gap-2">
                 <label for="protocol-select" class="text-[12px] font-semibold uppercase tracking-[0.16em] text-pine">
@@ -606,14 +606,14 @@
                 <label for="name-input" class="text-[12px] font-semibold uppercase tracking-[0.16em] text-moss">
                   Preferred Name (Optional)
                 </label>
-                <input id="name-input" name="name" type="text" autocomplete="off" placeholder="Optional" class="bg-meadow border border-rule px-4 py-3 text-[15px] text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0">
+                <input id="name-input" name="name" maxlength="100" type="text" autocomplete="off" placeholder="Optional" class="bg-meadow border border-rule px-4 py-3 text-[15px] text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0">
               </div>
 
               <div class="flex flex-col gap-2">
                 <label for="contact-input" class="text-[12px] font-semibold uppercase tracking-[0.16em] text-ochre">
-                  How can we reach you? (Required)
+                  How can we reach you? (Optional)
                 </label>
-                <input id="contact-input" name="contact" type="text" required pattern=".*\S.*" autocomplete="off" placeholder="Email address or messaging handle" class="bg-meadow border border-rule px-4 py-3 text-[15px] text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0">
+                <input id="contact-input" name="contact" type="text" maxlength="150" autocomplete="off" placeholder="Email address or messaging handle" class="bg-meadow border border-rule px-4 py-3 text-[15px] text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0">
               </div>
             </div>
 
@@ -621,17 +621,17 @@
               <label for="message-input" class="text-[12px] font-semibold uppercase tracking-[0.16em] text-ochre">
                 Your message (Required)
               </label>
-              <textarea id="message-input" name="message" rows="6" required placeholder="Tell us how you can help or ask about scope..." class="w-full bg-meadow border border-rule p-4 text-[15px] leading-relaxed text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0"></textarea>
+              <textarea id="message-input" name="message" maxlength="3000" rows="6" required placeholder="Tell us how you can help or ask about scope..." class="w-full bg-meadow border border-rule p-4 text-[15px] leading-relaxed text-pine placeholder:text-moss/70 focus:border-pine focus:outline-none focus:ring-0"></textarea>
             </div>
 
-            <p>Online submission is unavailable. This form copies your draft to your clipboard only.</p><div id="form-feedback" hidden class="border px-4 py-3 text-[14px]" role="status" aria-live="polite"></div>
+            <p><label><input id="rp-permission" type="checkbox" required> I consent to private storage and review of this proposal and any contact details by the Ronin Protocol team, including a private email report.</label> Submitted via Google Forms.</p><div id="form-feedback" hidden class="border px-4 py-3 text-[14px]" role="status" aria-live="polite"></div>
 
             <div class="pt-4 flex flex-wrap items-center justify-between gap-4 border-t border-rule">
               <span class="text-[13px] text-moss">
                 Provide an email address or messaging handle so we can reply. You may use a pseudonym.
               </span>
               <button id="submit-btn" type="submit" class="inline-flex items-center gap-3 bg-pine px-7 py-3.5 text-[15px] font-semibold text-mist hover:bg-moss transition-colors">
-                <span>Copy message</span>
+                <span>Send privately</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -826,20 +826,17 @@
       updateTaskContext(protocolSelect.value, false);
     });
 
+    formEl.addEventListener('input', e=>{if(e.target.id!=='rp-permission')document.getElementById('rp-permission').checked=false});
     formEl.addEventListener('submit', async function (event) {
       event.preventDefault();
       clearFeedback();
 
       var contact = contactInput.value.trim();
-      if (!contact) {
-        showFeedback('error', 'Please provide a way for us to reach you.');
-        contactInput.focus();
-        return;
-      }
-
+      const permission=document.getElementById('rp-permission');
+      if (!permission.checked) {showFeedback('error','Please confirm consent before sending.');permission.focus();return;}
       var message = messageInput.value.trim();
       if (!message) {
-        showFeedback('error', 'Please enter your message before copying.');
+        showFeedback('error', 'Please enter your message before sending.');
         messageInput.focus();
         return;
       }
@@ -857,9 +854,10 @@
 
       submitBtn.disabled = true;
       try {
-        await navigator.clipboard.writeText(Object.entries(payload).map(([k,v])=>k+': '+v).join('\n'));
-        showFeedback('success','Draft copied. No information was sent.');
-      } catch(e) {showFeedback('error','Please select and copy your draft manually.');
+        await window.sendRoninProposal(Object.entries(payload).filter(([k,v])=>v).map(([k,v])=>k+': '+v).join('\n'),permission.checked);
+        permission.checked=false;
+        showFeedback('success','Received. Your proposal is private.');
+      } catch(e) {showFeedback('error','Delivery unconfirmed. Please keep a copy.');
       } finally {
         submitBtn.disabled = false;
       }
