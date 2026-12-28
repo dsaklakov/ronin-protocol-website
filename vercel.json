@@ -1,0 +1,16 @@
+{
+  "framework": null,
+  "buildCommand": "mkdir -p dist/data && cp *.html *.css *.js *.png dist/ && cp data/observatory.json dist/data/",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/data/observatory.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=60, must-revalidate"
+        }
+      ]
+    }
+  ]
+}
