@@ -29,4 +29,24 @@ jobs:
           git add data/observatory.json
           git diff --cached --quiet || (git commit -m "Refresh public observations" && git push origin HEAD:main)
       - name: Report degraded sources
-        run: python -c "import json; assert all(v['ok'] for v in json.load(open('data/observatory.json'))['feeds'].values())"
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime, timezone, timedelta
+          feeds=json.load(open('data/observatory.json'))['feeds']
+          required={'co2','reef','eu','ioda','metr'}
+          if set(feeds)!=required or any(not f.get('rows') for f in feeds.values()):
+              raise SystemExit("Missing validated data")
+          bad=[k for k,f in feeds.items() if not f['ok']]
+          now=datetime.now(timezone.utc)
+          expired=[k for k in bad if now-datetime.fromisoformat(feeds[k]['checked'])>timedelta(hours=48)]
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+              summary.write('## Observatory data quality\n\n')
+              for k,f in feeds.items():
+                  status='refreshed' if f['ok'] else 'delayed, last validated data retained'
+                  summary.write(f"- {k}: {status}; last observation {f['rows'][-1][0]}; last successful check {f['checked']}\n")
+          for k in bad:
+              print(f"::warning::{k}: delayed; last successful check {feeds[k]['checked']}")
+          if len(bad)==len(feeds) or expired:
+              raise SystemExit(f"Persistent source failure: {', '.join(expired or bad)}")
+          PY
