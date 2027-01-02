@@ -56,11 +56,21 @@ def metr():
     return sorted(rows)
 def eu():
     days={}
+    pending=None
     start=today.replace(day=1)
     for dt in [(start-day).replace(day=1),start]:
         if dt>=today:continue
         url=f'https://d3vax7phxnku8l.cloudfront.net/agg/pqt/data/tdb_data/global___full/aggregations/aggregated-simple-{dt}-parquet.zip'
-        with tempfile.TemporaryDirectory() as tmp,zipfile.ZipFile(io.BytesIO(get(url))) as z:
+        try:
+            payload=get(url)
+        except requests.HTTPError as e:
+            # The official monthly aggregate is published asynchronously. A missing
+            # current-month archive must not discard revised previous-month rows.
+            if dt!=start or not days or e.response is None or e.response.status_code not in (403,404):
+                raise
+            pending=f'DSA current-month archive unavailable (HTTP {e.response.status_code})'
+            break
+        with tempfile.TemporaryDirectory() as tmp,zipfile.ZipFile(io.BytesIO(payload)) as z:
             require(sum(f.file_size for f in z.infolist())<180000000,'DSA size')
             for i,f in enumerate(z.infolist()):
                 if f.filename.endswith('.parquet') and not f.is_dir():
@@ -72,7 +82,7 @@ def eu():
                 rec=days.setdefault(str(d),[0,0])
                 rec[0]+=int(n)*int(mode.endswith('_FULLY'))
                 rec[1]+=int(n)
-    return [[d,round(100*a/b,3),a,b] for d,(a,b) in sorted(days.items()) if b]
+    return [[d,round(100*a/b,3),a,b] for d,(a,b) in sorted(days.items()) if b],pending
 def ioda():
     stop=int(now.replace(hour=0,minute=0,second=0).timestamp())
     start=stop-27*86400
@@ -109,15 +119,21 @@ def run():
         sources.clear()
         old=feeds.get(k,{}).get('rows',[])
         try:
-            rows=fn()
+            result=fn()
+            rows,pending=result if k=='eu' else (result,None)
             validate(k,rows,old)
             # Keep historical daily observations; replace revised dates only.
             if k!='metr': rows=[r for r in old if r[0]<rows[0][0]]+rows
-            feeds[k]=dict(ok=True,checked=stamp,sources=dict(sources),rows=rows)
+            if pending:
+                require(k in feeds and old,'Full initial DSA snapshot required')
+                feeds[k]=dict(ok=False,checked=feeds[k]['checked'],attempted=stamp,error=pending,sources={**feeds[k]['sources'],**sources},rows=rows)
+                print('::warning::',k,pending,flush=True)
+            else:
+                feeds[k]=dict(ok=True,checked=stamp,sources=dict(sources),rows=rows)
             print(k,len(rows),rows[-1],flush=True)
         except Exception as e:
             print('::warning::',k,str(e)[:200],flush=True)
-            if old:feeds[k]['ok']=False
+            if old:feeds[k].update(ok=False,attempted=stamp,error=str(e)[:200])
     require(set(feeds)==set(bounds),'Incomplete initial snapshot')
     db['attempt']=stamp
     store.parent.mkdir(exist_ok=True)
