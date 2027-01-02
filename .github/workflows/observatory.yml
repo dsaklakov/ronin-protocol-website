@@ -16,6 +16,9 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -26,8 +29,25 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/observatory.json
-          git diff --cached --quiet || (git commit -m "Refresh public observations" && git push origin HEAD:main)
+          for attempt in 1 2 3; do
+            base=$(git rev-parse HEAD)
+            git add data/observatory.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "Refresh public observations"
+            candidate=$(git rev-parse HEAD)
+            if git push origin HEAD:main; then exit 0; fi
+            git fetch --no-tags origin main
+            remote=$(git rev-parse FETCH_HEAD)
+            if [ "$remote" = "$candidate" ]; then exit 0; fi
+            if [ "$remote" = "$base" ] || [ "$attempt" = 3 ]; then
+              echo "::error::Unable to publish validated observations"
+              exit 1
+            fi
+            echo "::warning::Main changed during collection; collecting again from latest revision"
+            # This is an ephemeral runner. Do not force push or overwrite newer data.
+            git checkout --detach FETCH_HEAD
+            python collect.py
+          done
       - name: Report degraded sources
         run: |
           python - <<'PY'
